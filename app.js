@@ -28,7 +28,7 @@ let summaryGlobalRedFilter = false;
 let summaryProductRedFilter = false;
 
 /* --- ARCHIVIO CENTRALE INVENTARI GOOGLE APPS SCRIPT --- */
-const INVENTORY_ARCHIVE_WEBAPP_URL = "INCOLLA_QUI_URL_WEB_APP_APPS_SCRIPT";
+const INVENTORY_ARCHIVE_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx4VZsMDM5mNld4PV8RZBwv2OSGOAdM-KnK7Wtc9TtFMf5Uc4DgyLwrC9vrHSEYUVcT/exec";
 const INVENTORY_ARCHIVE_TOKEN = "TSC-Inventory-2026";
 
 const MAX_FIELDS = 10;
@@ -536,6 +536,7 @@ document.addEventListener("DOMContentLoaded", () => {
   loadCountsFromStorage();
   updateHeaderTitle();
   injectExcelTemplateButton();
+  injectArchiveDashboardButton();
    setTimeout(() => {
 
   const toolbar =
