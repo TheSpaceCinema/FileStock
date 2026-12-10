@@ -136,6 +136,93 @@ const DEFAULT_CINEMAS = [
   "TSC Torri di Quartesolo", "TSC Trieste", "TSC Vimercate"
 ];
 
+/* --- RICONOSCIMENTO AUTOMATICO CINEMA DAL FILE HISTORICAL (Y1) --- */
+function normalizeCinemaMatchName(value) {
+  return text(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\bTHE SPACE CINEMA\b/g, " ")
+    .replace(/\bTHE SPACE\b/g, " ")
+    .replace(/\bTSC\b/g, " ")
+    .replace(/\bCINEMA\b/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchHistoricalCinemaName(rawName) {
+  const rawNorm = norm(rawName);
+
+  const exactMatch = DEFAULT_CINEMAS.find(name => norm(name) === rawNorm);
+  if (exactMatch) return exactMatch;
+
+  const aliases = {
+    "SEDE PIAZZA AUGUSTO IMPERATORE": "Sede Piazza Augusto Imperatore",
+    "TSC HEAD OFFICE": "Sede Piazza Augusto Imperatore",
+    "HEAD OFFICE": "Sede Piazza Augusto Imperatore",
+    "PARMA CENTRO": "TSC Parma Barilla"
+  };
+
+  if (aliases[rawNorm]) return aliases[rawNorm];
+
+  const comparableName = normalizeCinemaMatchName(rawName);
+  if (!comparableName) return "";
+
+  const matches = DEFAULT_CINEMAS.filter(
+    name => normalizeCinemaMatchName(name) === comparableName
+  );
+
+  return matches.length === 1 ? matches[0] : "";
+}
+
+function detectHistoricalCinemaName(matrix) {
+  if (!Array.isArray(matrix) || matrix.length === 0) return "";
+
+  // Nei report Vista verificati il cinema e nella cella Y1: riga 1, colonna 25.
+  const y1Value = matrix[0] && matrix[0].length > 24 ? text(matrix[0][24]) : "";
+  if (y1Value) return y1Value;
+
+  // Fallback prudente per eventuali varianti future del report.
+  const maxRows = Math.min(10, matrix.length);
+  for (let r = 0; r < maxRows; r++) {
+    const row = matrix[r] || [];
+    for (let c = 0; c < row.length; c++) {
+      const candidate = text(row[c]);
+      if (candidate && matchHistoricalCinemaName(candidate)) return candidate;
+    }
+  }
+
+  return "";
+}
+
+function applyCinemaFromHistorical(matrix) {
+  const historicalCinemaRaw = detectHistoricalCinemaName(matrix);
+  if (!historicalCinemaRaw) {
+    return { found: false, matched: false, raw: "", cinema: "" };
+  }
+
+  const matchedCinema = matchHistoricalCinemaName(historicalCinemaRaw);
+  if (!matchedCinema) {
+    return { found: true, matched: false, raw: historicalCinemaRaw, cinema: "" };
+  }
+
+  cinemaName = matchedCinema;
+  localStorage.setItem("cinema_info_name", cinemaName);
+  updateHeaderTitle();
+
+  const select = $("cinemaSelect");
+  if (select) {
+    const option = Array.from(select.options).find(opt => opt.value === cinemaName);
+    if (option) {
+      select.value = cinemaName;
+      if ($("customCinemaDiv")) $("customCinemaDiv").style.display = "none";
+    }
+  }
+
+  return { found: true, matched: true, raw: historicalCinemaRaw, cinema: matchedCinema };
+}
+
 /* --- CONFIGURAZIONE DINAMICA BLOCCHI CARAMELLE --- */
 let candyGridConfigs = JSON.parse(localStorage.getItem("candy_grid_configs")) || {};
 
@@ -400,12 +487,22 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!f) return;
       if ($("magStatus")) $("magStatus").textContent = "Lettura del report in corso...";
       readMatrix(f).then(m => {
+        const cinemaResult = applyCinemaFromHistorical(m);
         mag = parseMag(m);
         const attesoMismatchCount = mag.filter(x => x.attesoMismatch).length;
         if ($("magStatus")) {
-          $("magStatus").textContent = `✓ ${f.name} (${mag.length} articoli)` +
+          const cinemaStatus = cinemaResult.matched
+            ? ` - 🎦 ${cinemaResult.cinema}`
+            : (cinemaResult.found ? ` - ⚠ Cinema non riconosciuto: ${cinemaResult.raw}` : " - ⚠ Cinema non trovato in Y1");
+
+          $("magStatus").textContent = `✓ ${f.name} (${mag.length} articoli)${cinemaStatus}` +
             (attesoMismatchCount ? ` - ⚠ ${attesoMismatchCount} differenze Atteso` : " - ✓ controllo Atteso OK");
         }
+
+        if (cinemaResult.found && !cinemaResult.matched) {
+          alert(`Il cinema "${cinemaResult.raw}" presente nel file Historical non corrisponde a nessun cinema dell'elenco Impostazioni.`);
+        }
+
         build();
       }).catch(err => {
         if ($("magStatus")) $("magStatus").textContent = "❌ Errore file Magazzino";
