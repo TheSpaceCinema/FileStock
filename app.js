@@ -26,6 +26,11 @@ JSON.parse(
 let showHiddenMode = false;
 let summaryGlobalRedFilter = false;
 let summaryProductRedFilter = false;
+
+/* --- ARCHIVIO CENTRALE INVENTARI GOOGLE APPS SCRIPT --- */
+const INVENTORY_ARCHIVE_WEBAPP_URL = "INCOLLA_QUI_URL_WEB_APP_APPS_SCRIPT";
+const INVENTORY_ARCHIVE_TOKEN = "TSC-Inventory-2026";
+
 const MAX_FIELDS = 10;
 
 /* --- ALERT AMMANCHI: SOGLIE GLOBALI PROTETTE --- */
@@ -221,6 +226,81 @@ function applyCinemaFromHistorical(matrix) {
   }
 
   return { found: true, matched: true, raw: historicalCinemaRaw, cinema: matchedCinema };
+}
+
+
+/* --- INVIO RIEPILOGO E SHRINKAGE ALL'ARCHIVIO CENTRALE --- */
+function injectArchiveDashboardButton() {
+  if ($("btnArchiveDashboard")) return;
+  const container = $("exportTemplateBtnContainer") || document.querySelector("header") || document.body;
+  const btn = document.createElement("button");
+  btn.id = "btnArchiveDashboard";
+  btn.type = "button";
+  btn.className = "btn btn-primary";
+  btn.innerHTML = "☁️ Salva in Dashboard";
+  btn.style.cssText = "background:#202a84;color:#fff;border:none;padding:9px 16px;border-radius:5px;cursor:pointer;font-weight:bold;font-size:.9rem;box-shadow:0 2px 4px rgba(0,0,0,.15);";
+  btn.addEventListener("click", saveInventoryToDashboard);
+  container.appendChild(btn);
+}
+
+function buildInventoryArchivePayload() {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error("Carica Historical e SIZE prima di salvare.");
+  let totaleAtteso = 0, totaleRilevato = 0, totaleDiffValore = 0, totaleDanni = 0;
+  const products = rows.map(r => {
+    const atteso = n(r.atteso), rilevato = getGlobalRilevato(r.code, r);
+    const diffPezzi = rilevato - atteso;
+    const costoUnitario = n(r.standardCost);
+    const diffValore = diffPezzi * costoUnitario;
+    const danniValore = -Math.abs(n(r.danni) * costoUnitario);
+    totaleAtteso += atteso; totaleRilevato += rilevato;
+    totaleDiffValore += diffValore; totaleDanni += danniValore;
+    return {
+      code: String(r.code || ""), product: String(r.name || ""), uom: String(r.uom || ""),
+      atteso, rilevato, diffPezzi, costoUnitario, diffValore,
+      iniziale: n(r.iniziale), danniQta: n(r.danni), vendutoQta: n(r.venduto)
+    };
+  });
+  const shrinkage = totaleDiffValore + totaleDanni;
+  const inventoryDate = new Date().toISOString().slice(0,10);
+  return {
+    token: INVENTORY_ARCHIVE_TOKEN, action: "saveInventory", version: "1.0",
+    inventoryId: normalizeCinemaMatchName(cinemaName).replace(/\s+/g,"_") + "_" + inventoryDate,
+    cinema: cinemaName, inventoryDate,
+    savedAt: new Date().toISOString(),
+    summary: {
+      totalProducts: products.length, totaleAtteso, totaleRilevato,
+      diffPezzi: totaleRilevato - totaleAtteso, diffValore: totaleDiffValore,
+      netSales: n(netSales), damages: totaleDanni, shrinkage,
+      diffPercent: netSales > 0 ? totaleDiffValore / netSales * 100 : 0,
+      damagesPercent: netSales > 0 ? totaleDanni / netSales * 100 : 0,
+      shrinkagePercent: netSales > 0 ? shrinkage / netSales * 100 : 0
+    },
+    products
+  };
+}
+
+async function saveInventoryToDashboard() {
+  const btn = $("btnArchiveDashboard");
+  try {
+    if (!INVENTORY_ARCHIVE_WEBAPP_URL || INVENTORY_ARCHIVE_WEBAPP_URL.includes("INCOLLA_QUI")) {
+      throw new Error("Inserisci in app.js l'URL della Web App Apps Script.");
+    }
+    const payload = buildInventoryArchivePayload();
+    const dateIt = new Date(payload.inventoryDate + "T12:00:00").toLocaleDateString("it-IT");
+    if (!confirm(`Salvare in Dashboard l'inventario di ${payload.cinema} del ${dateIt}?\n\nUn eventuale salvataggio dello stesso cinema e giorno sara aggiornato.`)) return;
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Invio in corso..."; }
+    await fetch(INVENTORY_ARCHIVE_WEBAPP_URL, {
+      method: "POST", mode: "no-cors", cache: "no-store",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    localStorage.setItem("last_archive_save_" + cinemaName, new Date().toISOString());
+    alert(`Inventario di ${payload.cinema} inviato alla Dashboard.\nApri la Dashboard per verificarne la presenza.`);
+  } catch (err) {
+    alert("Invio non riuscito: " + (err && err.message ? err.message : err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "☁️ Salva in Dashboard"; }
+  }
 }
 
 /* --- CONFIGURAZIONE DINAMICA BLOCCHI CARAMELLE --- */
