@@ -26,6 +26,7 @@ JSON.parse(
 let showHiddenMode = false;
 let summaryGlobalRedFilter = false;
 let summaryProductRedFilter = false;
+let stockModified = false;
 
 /* --- ARCHIVIO CENTRALE INVENTARI GOOGLE APPS SCRIPT --- */
 const INVENTORY_ARCHIVE_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx4VZsMDM5mNld4PV8RZBwv2OSGOAdM-KnK7Wtc9TtFMf5Uc4DgyLwrC9vrHSEYUVcT/exec";
@@ -229,6 +230,38 @@ function applyCinemaFromHistorical(matrix) {
 }
 
 
+/* --- PROMEMORIA STOCK NON SALVATO --- */
+function updateSaveStockButtonState() {
+  const btn = $("btnArchiveDashboard");
+  if (!btn || btn.disabled) return;
+
+  if (stockModified) {
+    btn.textContent = "⚠️ SALVA STOCK";
+    btn.style.background = "#d84315";
+    btn.style.boxShadow = "0 0 0 3px rgba(216,67,21,.22),0 3px 8px rgba(0,0,0,.25)";
+  } else {
+    btn.textContent = "💾 SALVA STOCK";
+    btn.style.background = "#138a3d";
+    btn.style.boxShadow = "0 0 0 3px rgba(19,138,61,.18),0 3px 8px rgba(0,0,0,.22)";
+  }
+}
+
+function markStockModified() {
+  stockModified = true;
+  updateSaveStockButtonState();
+}
+
+function markStockSaved() {
+  stockModified = false;
+  updateSaveStockButtonState();
+}
+
+window.addEventListener("beforeunload", function(e) {
+  if (!stockModified) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+
 /* --- INVIO RIEPILOGO E SHRINKAGE ALL'ARCHIVIO CENTRALE --- */
 function injectArchiveDashboardButton() {
   if ($("btnArchiveDashboard")) return;
@@ -237,10 +270,11 @@ function injectArchiveDashboardButton() {
   btn.id = "btnArchiveDashboard";
   btn.type = "button";
   btn.className = "btn btn-primary";
-  btn.innerHTML = "☁️ Salva in Dashboard";
-  btn.style.cssText = "background:#202a84;color:#fff;border:none;padding:9px 16px;border-radius:5px;cursor:pointer;font-weight:bold;font-size:.9rem;box-shadow:0 2px 4px rgba(0,0,0,.15);";
+  btn.innerHTML = "💾 SALVA STOCK";
+  btn.style.cssText = "background:#138a3d;color:#fff;border:2px solid #fff;padding:11px 22px;border-radius:7px;cursor:pointer;font-weight:800;font-size:1rem;letter-spacing:.3px;box-shadow:0 0 0 3px rgba(19,138,61,.18),0 3px 8px rgba(0,0,0,.22);";
   btn.addEventListener("click", saveInventoryToDashboard);
   container.appendChild(btn);
+  updateSaveStockButtonState();
 }
 
 function buildInventoryArchivePayload() {
@@ -288,18 +322,19 @@ async function saveInventoryToDashboard() {
     const payload = buildInventoryArchivePayload();
     const dateIt = new Date(payload.inventoryDate + "T12:00:00").toLocaleDateString("it-IT");
     if (!confirm(`Salvare in Dashboard l'inventario di ${payload.cinema} del ${dateIt}?\n\nUn eventuale salvataggio dello stesso cinema e giorno sara aggiornato.`)) return;
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Invio in corso..."; }
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ SALVATAGGIO STOCK..."; }
     await fetch(INVENTORY_ARCHIVE_WEBAPP_URL, {
       method: "POST", mode: "no-cors", cache: "no-store",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     });
     localStorage.setItem("last_archive_save_" + cinemaName, new Date().toISOString());
-    alert(`Inventario di ${payload.cinema} inviato alla Dashboard.\nApri la Dashboard per verificarne la presenza.`);
+    markStockSaved();
+    alert(`Stock di ${payload.cinema} salvato.\nApri la Dashboard per verificarne la presenza.`);
   } catch (err) {
     alert("Invio non riuscito: " + (err && err.message ? err.message : err));
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "☁️ Salva in Dashboard"; }
+    if (btn) { btn.disabled = false; updateSaveStockButtonState(); }
   }
 }
 
@@ -654,6 +689,7 @@ function updateNetSales(val) {
         netSales
     );
 
+    markStockModified();
     renderShrinkageView();
 }
 
@@ -743,12 +779,17 @@ function renderShrinkageView() {
 
               <td>
                 <input
-                  type="number"
-                  value="${netSales}"
-                  onchange="updateNetSales(this.value)"
+                  type="text"
+                  inputmode="decimal"
+                  value="€ ${fmtMoney(netSales)}"
+                  onfocus="this.value=netSales;this.select()"
+                  onblur="updateNetSales(this.value)"
+                  onkeydown="if(event.key==='Enter'){this.blur()}"
                   style="
                     width:100%;
-                    padding:6px">
+                    padding:6px;
+                    text-align:right;
+                    font-weight:bold">
               </td>
 
               <td>-</td>
@@ -1011,6 +1052,7 @@ function updateCandyCellWeight(bIdx, r, c, val) {
   
   cfg.blocks[bIdx].gridValues[r][c].weight = val;
   saveCandyConfig();
+  markStockModified();
   updateCandyTotalUI();
 }
 
@@ -1022,6 +1064,7 @@ function updateCandyCellTara(bIdx, r, c, taraIdx) {
   
   cfg.blocks[bIdx].gridValues[r][c].taraIdx = parseInt(taraIdx) || 0;
   saveCandyConfig();
+  markStockModified();
   updateCandyTotalUI();
 }
 
@@ -1030,6 +1073,7 @@ function updateBustaData(bIdx, field, val) {
   if (!cfg.buste[bIdx]) cfg.buste[bIdx] = { kg: 0, sleeve: 0 };
   cfg.buste[bIdx][field] = n(val);
   saveCandyConfig();
+  markStockModified();
   updateCandyTotalUI();
 }
 
@@ -1188,6 +1232,7 @@ function updatePostMixCell(bIdx, r, c, prodName, weight) {
   
   cfg.blocks[bIdx].gridValues[r][c] = current;
   savePostMixConfig();
+  markStockModified();
   recalcKPIs();
 }
 
@@ -1513,6 +1558,7 @@ function updateDistRow(dIdx, rIdx, key, val) {
   if (cfg.distributors && cfg.distributors[dIdx] && cfg.distributors[dIdx].rows[rIdx]) {
     cfg.distributors[dIdx].rows[rIdx][key] = val;
     saveDistributorConfig();
+    markStockModified();
     syncDistributorsToGlobalStock();
     if (typeof recalcKPIs === 'function') recalcKPIs();
     renderDistributorsView();
@@ -1526,6 +1572,7 @@ function updateDistRowIns(dIdx, rIdx, insIdx, val) {
     if (!row.insertions) row.insertions = [];
     row.insertions[insIdx] = val !== "" ? parseFloat(val) || 0 : "";
     saveDistributorConfig();
+    markStockModified();
     syncDistributorsToGlobalStock();
     if (typeof recalcKPIs === 'function') recalcKPIs();
     renderDistributorsView();
@@ -1603,6 +1650,7 @@ function removeDistributorRow(dIdx, rIdx) {
   if (cfg.distributors && cfg.distributors[dIdx] && cfg.distributors[dIdx].rows) {
     cfg.distributors[dIdx].rows.splice(rIdx, 1);
     saveDistributorConfig();
+    markStockModified();
     syncDistributorsToGlobalStock();
     if (typeof recalcKPIs === 'function') recalcKPIs();
     renderDistributorsView();
@@ -3708,6 +3756,7 @@ function addCountBox(widx, code, type) {
   else if (typeof save === 'function')
     save();
 
+  markStockModified();
   render();
 
 }
@@ -3717,7 +3766,8 @@ function removeCountBox(widx, code, type, idx) {
     c[type].splice(idx, 1);
     if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
     else if (typeof save === 'function') save();
-    render();
+    markStockModified();
+  render();
   }
 }
 
@@ -3769,6 +3819,7 @@ function addCountRow(widx, code, type) {
   c[type].push(0);
   if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
   else if (typeof save === 'function') save();
+  markStockModified();
   render();
 }
 function removeCountRow(widx, code, type, idx) {
@@ -3777,13 +3828,15 @@ function removeCountRow(widx, code, type, idx) {
     c[type].splice(idx, 1);
     if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
     else if (typeof save === 'function') save();
-    render();
+    markStockModified();
+  render();
   }
 }
 function updateCount(whIdx, code, type, fieldIdx, val) {
   const c = getCount(whIdx, code);
   c[type][fieldIdx] = n(val);
   saveCountsToStorage();
+  markStockModified();
   syncDistributorsToGlobalStock();
   recalcKPIs();
 }
