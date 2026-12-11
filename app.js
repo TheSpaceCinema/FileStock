@@ -254,8 +254,8 @@ function updateSaveStockButtonState() {
     btn.style.boxShadow = "0 0 0 3px rgba(216,67,21,.22),0 3px 8px rgba(0,0,0,.25)";
   } else {
     btn.textContent = "💾 SALVA STOCK";
-    btn.style.background = "#138a3d";
-    btn.style.boxShadow = "0 0 0 3px rgba(19,138,61,.18),0 3px 8px rgba(0,0,0,.22)";
+    btn.style.background = "#0b0b0b";
+    btn.style.boxShadow = "0 0 0 3px rgba(178,179,179,.35),0 3px 8px rgba(0,0,0,.22)";
   }
 }
 
@@ -286,7 +286,7 @@ function injectArchiveDashboardButton() {
   btn.type = "button";
   btn.className = "btn btn-primary";
   btn.innerHTML = "💾 SALVA STOCK";
-  btn.style.cssText = "background:#138a3d;color:#fff;border:2px solid #fff;padding:11px 22px;border-radius:7px;cursor:pointer;font-weight:800;font-size:1rem;letter-spacing:.3px;box-shadow:0 0 0 3px rgba(19,138,61,.18),0 3px 8px rgba(0,0,0,.22);";
+  btn.style.cssText = "background:#0b0b0b;color:#fff;border:2px solid #b2b3b3;padding:11px 22px;border-radius:7px;cursor:pointer;font-weight:800;font-size:1rem;letter-spacing:.3px;box-shadow:0 0 0 3px rgba(178,179,179,.35),0 3px 8px rgba(0,0,0,.22);";
   btn.addEventListener("click", saveInventoryToDashboard);
   container.appendChild(btn);
   updateSaveStockButtonState();
@@ -1432,7 +1432,7 @@ function renderDistributorsView() {
           </div>
         </div>
 
-        <button style="background:#27ae60; color:white; border:none; padding:8px 15px; border-radius:5px; font-weight:bold; cursor:pointer;" onclick="renderDistributorsView()">
+        <button style="background:#25282a; color:white; border:none; padding:8px 15px; border-radius:5px; font-weight:bold; cursor:pointer;" onclick="renderDistributorsView()">
           🔄 Aggiorna / Rinfresca
         </button>
       </div>
@@ -1588,8 +1588,8 @@ function renderDistributorsView() {
         </div>
 
 <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-  <button style="background:#8e44ad;color:white;border:none;padding:4px 10px;font-size:0.75rem;border-radius:4px;cursor:pointer;font-weight:bold;" onclick="addDistributorRow(${dIdx})">➕ Aggiungi Prodotto</button>
-  <button style="background:#2980b9;color:white;border:none;padding:4px 10px;font-size:0.75rem;border-radius:4px;cursor:pointer;font-weight:bold;" onclick="rolloverDistributor(${dIdx})">🔄 Conta Finale → Stock Iniziale</button>
+  <button style="background:#b2b3b3;color:#111;border:none;padding:4px 10px;font-size:0.75rem;border-radius:4px;cursor:pointer;font-weight:bold;" onclick="addDistributorRow(${dIdx})">➕ Aggiungi Prodotto</button>
+  <button style="background:#ff8200;color:#111;border:none;padding:4px 10px;font-size:0.75rem;border-radius:4px;cursor:pointer;font-weight:bold;" onclick="rolloverDistributor(${dIdx})">🔄 Conta Finale → Stock Iniziale</button>
 </div>
 
       </div>`;
@@ -1804,13 +1804,13 @@ function injectExcelTemplateButton() {
   exportTemplateBtn.id = "btnExportExcelTemplate";
   exportTemplateBtn.className = "btn btn-secondary";
   exportTemplateBtn.innerHTML = "📋 Esporta Excel (Template Vuoto)";
-  exportTemplateBtn.style.cssText = "background: #005a9e; color: white; border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 0.9rem; box-shadow: 0 2px 4px rgba(0,0,0,0.15);";
+  exportTemplateBtn.style.cssText = "background: #b2b3b3; color: #111; border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 0.9rem; box-shadow: 0 2px 4px rgba(0,0,0,0.15);";
   exportTemplateBtn.onclick = () => handleDynamicExport(true);
   const exportCountsBtn = document.createElement("button");
   exportCountsBtn.id = "btnExportExcelCounts";
-  exportCountsBtn.className = "btn btn-success";
+  exportCountsBtn.className = "btn btn-dark";
   exportCountsBtn.innerHTML = "📊 Esporta Report (Conteggi Rilevati)";
-  exportCountsBtn.style.cssText = "background: #27ae60; color: white; border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 0.9rem; box-shadow: 0 2px 4px rgba(0,0,0,0.15);";
+  exportCountsBtn.style.cssText = "background: #25282a; color: white; border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 0.9rem; box-shadow: 0 2px 4px rgba(0,0,0,0.15);";
   exportCountsBtn.onclick = () => handleDynamicExport(false);
   btnContainer.appendChild(exportTemplateBtn);
   btnContainer.appendChild(exportCountsBtn);
