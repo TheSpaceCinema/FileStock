@@ -339,12 +339,14 @@ async function saveInventoryToDashboard() {
     const dateIt = new Date(payload.inventoryDate + "T12:00:00").toLocaleDateString("it-IT");
     if (!confirm(`Salvare in Dashboard l'inventario di ${payload.cinema} del ${dateIt}?\n\nUn eventuale salvataggio dello stesso cinema e giorno sara aggiornato.`)) return;
     if (btn) { btn.disabled = true; btn.textContent = "⏳ SALVATAGGIO STOCK..."; }
-    await fetch(INVENTORY_ARCHIVE_WEBAPP_URL, {
+    const sentAt = new Date().toISOString();
+    await fetch(INVENTORY_ARCHIVE_WEBAPP_URL + "?t=" + Date.now(), {
       method: "POST", mode: "no-cors", cache: "no-store",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     });
-    localStorage.setItem("last_archive_save_" + cinemaName, new Date().toISOString());
+    localStorage.setItem("last_archive_payload_" + cinemaName, JSON.stringify({inventoryId:payload.inventoryId,inventoryDate:payload.inventoryDate,sentAt}));
+    localStorage.setItem("last_archive_save_" + cinemaName, sentAt);
     markStockSaved();
     alert(`Stock di ${payload.cinema} salvato.\nApri la Dashboard per verificarne la presenza.`);
   } catch (err) {
