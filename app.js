@@ -315,6 +315,7 @@ function buildInventoryArchivePayload() {
     token: INVENTORY_ARCHIVE_TOKEN, action: "saveInventory", version: "1.0",
     inventoryId: normalizeCinemaMatchName(cinemaName).replace(/\s+/g,"_") + "_" + inventoryDate,
     cinema: cinemaName, inventoryDate,
+    cinemaComment: getCinemaComment(),
     savedAt: new Date().toISOString(),
     summary: {
       totalProducts: products.length, totaleAtteso, totaleRilevato,
@@ -739,6 +740,13 @@ function updateNetSales(val) {
     renderShrinkageView();
 }
 
+function getInventoryDateKey(){return new Date().toISOString().slice(0,10);}
+function getCinemaCommentKey(){return "inventory_comment_"+normalizeCinemaMatchName(cinemaName).replace(/\s+/g,"_")+"_"+getInventoryDateKey();}
+function getCinemaComment(){return String(localStorage.getItem(getCinemaCommentKey())||"");}
+function countCommentWords(v){const t=String(v||"").trim();return t?t.split(/\s+/).length:0;}
+function handleCinemaCommentInput(el){let w=String(el.value||"").trim().split(/\s+/).filter(Boolean);if(w.length>100){w=w.slice(0,100);el.value=w.join(" ");}const c=$("cinemaCommentCounter");if(c)c.textContent=`${w.length} / 100 parole`;}
+function saveCinemaCommentLocal(){const el=$("cinemaComment");if(!el)return;handleCinemaCommentInput(el);localStorage.setItem(getCinemaCommentKey(),el.value.trim());markStockModified();const st=$("cinemaCommentStatus");if(st)st.textContent="Commento memorizzato. Premi SALVA STOCK per inviarlo all'archivio.";}
+
 function renderShrinkageView() {
 
   const tbody = $("tbody");
@@ -882,6 +890,15 @@ function renderShrinkageView() {
             </tr>
 
           </table>
+          <div style="margin-top:18px;padding-top:16px;border-top:1px solid #ddd;">
+            <label for="cinemaComment" style="display:block;font-weight:800;margin-bottom:6px;">Commenti Cinema</label>
+            <p style="margin:0 0 8px;color:#555;font-size:.9rem;">Spiega brevemente l’andamento dello stock, le differenze rilevate e le eventuali azioni correttive.</p>
+            <textarea id="cinemaComment" rows="5" maxlength="1200" oninput="handleCinemaCommentInput(this)" style="width:100%;box-sizing:border-box;resize:vertical;padding:10px;border:1px solid #999;border-radius:5px;font:inherit;">${esc(getCinemaComment())}</textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;">
+              <span id="cinemaCommentCounter" style="font-weight:700;color:#555;">${countCommentWords(getCinemaComment())} / 100 parole</span>
+              <button type="button" onclick="saveCinemaCommentLocal()" style="background:#ff8200;color:#111;border:none;padding:8px 14px;border-radius:5px;font-weight:800;cursor:pointer;">💾 Salva commento</button>
+            </div><div id="cinemaCommentStatus" style="margin-top:6px;color:#2e7d32;font-size:.85rem;font-weight:700;"></div>
+          </div>
 
         </div>
 
