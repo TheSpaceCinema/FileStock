@@ -27,6 +27,7 @@ let showHiddenMode = false;
 let summaryGlobalRedFilter = false;
 let summaryProductRedFilter = false;
 let stockModified = false;
+let barcodeIndex=new Map(),barcodeScannerBuffer="",barcodeScannerLastKeyAt=0,barcodeCameraStream=null,barcodeCameraTimer=null;
 
 /* --- ARCHIVIO CENTRALE INVENTARI GOOGLE APPS SCRIPT --- */
 const INVENTORY_ARCHIVE_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx4VZsMDM5mNld4PV8RZBwv2OSGOAdM-KnK7Wtc9TtFMf5Uc4DgyLwrC9vrHSEYUVcT/exec";
@@ -590,6 +591,7 @@ document.addEventListener("DOMContentLoaded", () => {
   updateHeaderTitle();
   injectExcelTemplateButton();
   injectArchiveDashboardButton();
+  injectBarcodeControls();
    setTimeout(() => {
 
   const toolbar =
@@ -3248,6 +3250,83 @@ function parseMag(m) {
   return out;
 }
 
+/* --- LETTURA CODICI A BARRE: BOX, SLEEVE E SINGOLO --- */
+function normalizeBarcode(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number" && Number.isFinite(value)) return Number.isInteger(value) ? String(value) : String(value);
+  return String(value).trim().replace(/\s+/g, "");
+}
+function rebuildBarcodeIndex() {
+  barcodeIndex = new Map();
+  (rows || []).forEach(product => {
+    [["box", product.boxBarcodes], ["sleeve", product.sleeveBarcodes], ["sfuso", product.singleBarcodes]].forEach(([type, codes]) => {
+      (codes || []).forEach(code => {
+        const key = normalizeBarcode(code);
+        if (key && !barcodeIndex.has(key)) barcodeIndex.set(key, { product, type });
+      });
+    });
+  });
+}
+function injectBarcodeControls() {
+  if ($("barcodeScanBtn")) return;
+  const search = $("search");
+  const host = search?.parentElement || document.querySelector(".toolbar") || document.body;
+  const wrap = document.createElement("div");
+  wrap.id = "barcodeControls";
+  wrap.style.cssText = "display:inline-flex;gap:7px;align-items:center;flex-wrap:wrap;";
+  wrap.innerHTML = `<button id="barcodeScanBtn" type="button" class="btn" style="background:#ff8200;color:#111;font-weight:800;border:none;padding:9px 13px;border-radius:6px;cursor:pointer;">📷 Scansiona barcode</button><span id="barcodeStatus" style="font-size:.82rem;font-weight:700;color:#555;">Lettore USB/Bluetooth pronto</span>`;
+  host.appendChild(wrap);
+  $("barcodeScanBtn").addEventListener("click", openBarcodeCamera);
+}
+function showBarcodeStatus(message, ok=true) {
+  const el=$("barcodeStatus");
+  if(el){el.textContent=message;el.style.color=ok?"#137333":"#c62828";}
+}
+function processBarcodeScan(rawCode) {
+  const code=normalizeBarcode(rawCode);
+  if(!code) return;
+  if(!rows.length){showBarcodeStatus("Carica Historical e SIZE prima della scansione",false);return;}
+  if(typeof currentTab!=="number") { showBarcodeStatus("Seleziona prima un magazzino standard",false); return; }
+  if(!barcodeIndex.size) rebuildBarcodeIndex();
+  const hit=barcodeIndex.get(code);
+  if(!hit){showBarcodeStatus(`Codice non riconosciuto: ${code}`,false);return;}
+  const c=getCount(currentTab,hit.product.code);
+  if(!Array.isArray(c[hit.type])||!c[hit.type].length)c[hit.type]=[0];
+  c[hit.type][0]=n(c[hit.type][0])+1;
+  saveCountsToStorage();markStockModified();render();
+  const label=hit.type==="box"?"BOX":hit.type==="sleeve"?"SLEEVE":"SINGOLO";
+  showBarcodeStatus(`✓ ${hit.product.name} · ${label} +1`);
+  setTimeout(()=>document.getElementById(`row-${hit.product.code}`)?.scrollIntoView({behavior:"smooth",block:"center"}),50);
+}
+document.addEventListener("keydown", e => {
+  const active=document.activeElement;
+  if(active && ["INPUT","TEXTAREA","SELECT"].includes(active.tagName)) return;
+  const now=Date.now();
+  if(now-barcodeScannerLastKeyAt>120) barcodeScannerBuffer="";
+  barcodeScannerLastKeyAt=now;
+  if(e.key==="Enter") {
+    if(barcodeScannerBuffer.length>=3){e.preventDefault();processBarcodeScan(barcodeScannerBuffer);}
+    barcodeScannerBuffer="";return;
+  }
+  if(e.key.length===1 && !e.ctrlKey && !e.altKey && !e.metaKey) barcodeScannerBuffer+=e.key;
+}, true);
+async function openBarcodeCamera() {
+  if(!("BarcodeDetector" in window)) { alert("La fotocamera barcode non è supportata da questo browser. Usa Chrome/Edge aggiornato oppure un lettore USB/Bluetooth."); return; }
+  if(barcodeCameraStream) return;
+  const overlay=document.createElement("div");overlay.id="barcodeCameraOverlay";
+  overlay.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;";
+  overlay.innerHTML=`<div style="background:#fff;max-width:560px;width:100%;padding:16px;border-radius:10px;text-align:center;"><h2 style="margin:0 0 10px;">Scansiona codice a barre</h2><video id="barcodeVideo" playsinline muted style="width:100%;max-height:60vh;background:#111;border-radius:8px;"></video><p style="margin:8px 0;color:#555;">Inquadra un codice BOX, SLEEVE o SINGOLO.</p><button id="barcodeCloseBtn" type="button" style="background:#25282a;color:#fff;border:0;padding:9px 18px;border-radius:6px;font-weight:700;">Chiudi</button></div>`;
+  document.body.appendChild(overlay);
+  $("barcodeCloseBtn").onclick=closeBarcodeCamera;
+  try {
+    barcodeCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}}});
+    const video=$("barcodeVideo");video.srcObject=barcodeCameraStream;await video.play();
+    const detector=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf"]});
+    const scan=async()=>{if(!barcodeCameraStream)return;try{const found=await detector.detect(video);if(found.length){processBarcodeScan(found[0].rawValue);closeBarcodeCamera();return;}}catch(_){}barcodeCameraTimer=setTimeout(scan,180);};scan();
+  } catch(err) { closeBarcodeCamera(); alert("Impossibile utilizzare la fotocamera: "+err.message); }
+}
+function closeBarcodeCamera(){if(barcodeCameraTimer)clearTimeout(barcodeCameraTimer);barcodeCameraTimer=null;if(barcodeCameraStream)barcodeCameraStream.getTracks().forEach(t=>t.stop());barcodeCameraStream=null;$("barcodeCameraOverlay")?.remove();}
+
 function parseSize(m) {
 
   const sizeOut = [];
@@ -3405,14 +3484,13 @@ function parseSize(m) {
            if (!primaryCode)
         primaryCode = cleanCode(name);
 
+      const uniqueCodes = values => Array.from(new Set(values.map(normalizeBarcode).filter(Boolean))).slice(0,4);
       sizeOut.push({
-        code: primaryCode,
-        rawCode: primaryCode,
-        name,
-        boxSize,
-        sleeveSize,
-        isKit: false,
-        ingredients: []
+        code: primaryCode, rawCode: primaryCode, name, boxSize, sleeveSize,
+        boxBarcodes: uniqueCodes([r[4],r[7],r[8],r[9]]),
+        sleeveBarcodes: uniqueCodes([r[5],r[10],r[11],r[12]]),
+        singleBarcodes: uniqueCodes([r[6],r[13],r[14],r[15]]),
+        isKit:false, ingredients:[]
       });
 
     }
@@ -3447,7 +3525,8 @@ function build() {
       boxSize: s.boxSize || 0, 
       sleeveSize: s.sleeveSize || 0,
       isKit: !!s.isKit,
-      ingredients: s.ingredients || []
+      ingredients: s.ingredients || [],
+      boxBarcodes:s.boxBarcodes||[], sleeveBarcodes:s.sleeveBarcodes||[], singleBarcodes:s.singleBarcodes||[]
     };
   });
   size.forEach(s => {
@@ -3462,6 +3541,7 @@ function build() {
       }
     }
   });
+  rebuildBarcodeIndex();
   rows.sort((a, b) => {
     if (a.isKit && !b.isKit) return 1;
     if (!a.isKit && b.isKit) return -1;
