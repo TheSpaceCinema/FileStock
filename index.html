@@ -143,13 +143,53 @@
       body.printing-summary th, body.printing-summary td { padding:4px !important; }
       @page { size:landscape; margin:8mm; }
     }
+  
+    /* TEMA THE SPACE CINEMA */
+    :root { --tsc-black:#0b0b0b; --tsc-charcoal:#25282a; --tsc-agate:#b2b3b3; --tsc-orange:#ff8200; --tsc-bg:#f1f2f3; --tsc-white:#ffffff; }
+    body { background:var(--tsc-bg); color:var(--tsc-charcoal); }
+    .header { background:linear-gradient(100deg,#050505 0%,#151515 72%,#25282a 100%); border-bottom:4px solid var(--tsc-orange); padding:12px 20px; }
+    .brand-wrap { display:flex; align-items:center; gap:18px; min-width:280px; }
+    .brand-logo { height:47px; width:auto; object-fit:contain; border-radius:2px; }
+    .brand-title { display:flex; flex-direction:column; line-height:1.15; }
+    .brand-title strong { color:#fff; font-size:1.12rem; letter-spacing:.2px; }
+    .brand-title span { color:var(--tsc-orange); font-size:.78rem; font-weight:800; text-transform:uppercase; letter-spacing:1px; }
+    .card { border:1px solid #d6d7d8; border-radius:10px; box-shadow:0 3px 14px rgba(0,0,0,.08); }
+    .toolbar { border-top:4px solid var(--tsc-orange); }
+    .btn { border-radius:6px; min-height:38px; }
+    .btn-primary,.tab-btn.active { background:var(--tsc-orange)!important; color:#111!important; }
+    .btn-secondary { background:#fff; color:#111; border:1px solid var(--tsc-charcoal); }
+    .btn-success { background:#2f6f3e; color:#fff; }
+    .btn-warning,.btn-orange { background:var(--tsc-orange)!important; color:#111!important; }
+    .btn-dark { background:var(--tsc-charcoal)!important; color:#fff!important; }
+    .header .btn-secondary { background:#1d1d1d; color:#fff; border-color:#616161; }
+    .header .btn-secondary:hover { background:var(--tsc-orange); color:#111; }
+    thead th { color:#fff!important; }
+    .grp-box,.grp-sleeve,.grp-sfuso { color:#222!important; }
+    .grp-box { background:#dae6ec!important; }
+    .grp-sleeve { background:#e4dfe5!important; }
+    .grp-sfuso { background:#f7e6cc!important; }
+    th.grp-box,th.grp-sleeve,th.grp-sfuso { color:#111!important; font-weight:800; }
+    .kpi-card { border-left-color:var(--tsc-orange); }
+    .count-badge { color:#333; }
+    .exchange-modal { position:fixed; inset:0; z-index:20000; background:rgba(0,0,0,.72); display:flex; align-items:center; justify-content:center; padding:20px; }
+    .exchange-dialog { width:min(620px,96vw); max-height:92vh; overflow:auto; background:#fff; border-radius:12px; border-top:6px solid var(--tsc-orange); padding:24px; box-shadow:0 18px 55px rgba(0,0,0,.4); }
+    .exchange-dialog h2 { margin:0 0 12px; color:#111; }
+    .exchange-file { background:#f1f2f3; border-left:4px solid var(--tsc-orange); padding:10px; margin-bottom:12px; }
+    .exchange-summary { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0 18px; }
+    .exchange-summary span { background:#25282a; color:#fff; padding:6px 9px; border-radius:20px; font-size:.78rem; }
+    .exchange-choice { width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin:8px 0; padding:12px 14px; border:0; border-radius:8px; color:#fff; cursor:pointer; }
+    .exchange-choice small { opacity:.9; font-weight:400; }
+    .exchange-choice.danger { background:#b42318; }.exchange-choice.orange { background:#ff8200; color:#111; }.exchange-choice.dark { background:#25282a; }
+    .exchange-cancel { width:100%; margin-top:10px; background:#fff; color:#111; border:1px solid #777; }
+    @media(max-width:700px){ .brand-logo{height:36px}.brand-title strong{font-size:.92rem}.header-content{align-items:flex-start}.header-btns{width:100%;flex-wrap:wrap} }
+
   </style>
 </head>
 <body>
 
   <header class="header">
     <div class="header-content">
-      <h1 id="appTitle">📊 Gestione Inventario</h1>
+      <div class="brand-wrap"><img src="logo.jpg" alt="The Space Cinema | vue" class="brand-logo"><div class="brand-title"><strong id="appTitle">Gestione Inventario</strong><span>Stock Control</span></div></div>
       <div class="header-btns">
         <button class="btn btn-secondary" onclick="renderSetupView()">⚙️ Configura Cinema e Magazzini</button>
         <button class="btn btn-secondary" onclick="toggleFilesSection()">📁 Caricamento File</button>

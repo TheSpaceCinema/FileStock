@@ -606,8 +606,28 @@ document.addEventListener("DOMContentLoaded", () => {
             onclick="exportConfigBackup()">
       ⚙️ Scarica Configurazione
     </button>
+
+    <button id="btnExportExchangeExcel" class="btn btn-dark"
+            onclick="exportCountsExchangeExcel()">
+      📤 Esporta conteggi Excel
+    </button>
+
+    <button id="btnImportExchangeExcel" class="btn btn-orange"
+            onclick="openCountsExchangeFile()">
+      📥 Unisci conteggi Excel
+    </button>
     `
   );
+
+  if (!document.getElementById("importExchangeExcelFile")) {
+    const exchangeInput = document.createElement("input");
+    exchangeInput.type = "file";
+    exchangeInput.id = "importExchangeExcelFile";
+    exchangeInput.accept = ".xlsx,.xls";
+    exchangeInput.style.display = "none";
+    exchangeInput.onchange = function() { importCountsExchangeExcel(this); };
+    document.body.appendChild(exchangeInput);
+  }
 
 }, 500);
 
@@ -2230,6 +2250,279 @@ function exportEmptyTemplateToExcel() {
   html += `</table></body></html>`;
   downloadExcelBlob(html, `Template_Conteggio_${activeMagName.replace(/[^a-zA-Z0-9-_]/g, "_")}.xls`);
 }
+/* --- SCAMBIO CONTEGGI EXCEL TRA PIU PC --- */
+function makeExchangeId() {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function cloneExchangeData(value) {
+  return JSON.parse(JSON.stringify(value ?? null));
+}
+
+function currentCountsByWarehouseName() {
+  const result = {};
+  warehouses.forEach((name, idx) => {
+    result[name] = cloneExchangeData(countsData[idx] || {});
+  });
+  return result;
+}
+
+function buildCountsExchangePayload() {
+  return {
+    format: "TSC_STOCK_EXCHANGE",
+    version: 1,
+    exportId: makeExchangeId(),
+    cinemaName,
+    exportedAt: new Date().toISOString(),
+    warehouses: cloneExchangeData(warehouses),
+    warehouseTypes: cloneExchangeData(warehouseTypes),
+    standardCounts: currentCountsByWarehouseName(),
+    candyConfig: cloneExchangeData(candyGridConfigs[cinemaName] || {}),
+    postMixConfig: cloneExchangeData(postMixGridConfigs[cinemaName] || {}),
+    distributorConfig: cloneExchangeData(distributorGridConfigs[cinemaName] || {})
+  };
+}
+
+function exportCountsExchangeExcel() {
+  if (typeof XLSX === "undefined") {
+    alert("Libreria Excel non disponibile.");
+    return;
+  }
+
+  const payload = buildCountsExchangePayload();
+  const json = JSON.stringify(payload);
+  const chunkSize = 28000;
+  const chunks = [];
+  for (let i = 0; i < json.length; i += chunkSize) {
+    chunks.push([chunks.length + 1, json.slice(i, i + chunkSize)]);
+  }
+
+  const wb = XLSX.utils.book_new();
+  const meta = [
+    ["Formato", payload.format],
+    ["Versione", payload.version],
+    ["Cinema", payload.cinemaName],
+    ["Data esportazione", new Date(payload.exportedAt).toLocaleString("it-IT")],
+    ["ID esportazione", payload.exportId],
+    ["Istruzioni", "Usare il pulsante Unisci conteggi Excel nell'app File Stock."]
+  ];
+  const summary = [["Magazzino", "Prodotti con conteggio"]];
+  Object.entries(payload.standardCounts).forEach(([name, products]) => {
+    summary.push([name, Object.keys(products || {}).length]);
+  });
+  summary.push(["Prodotti a Kg", Object.keys(payload.candyConfig || {}).length]);
+  summary.push(["Blocchi Post Mix", (payload.postMixConfig.blocks || []).length]);
+  summary.push(["Distributori", (payload.distributorConfig.distributors || []).length]);
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(meta), "INFO");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), "RIEPILOGO");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Parte", "Dati"], ...chunks]), "DATI_SCAMBIO");
+  XLSX.writeFile(wb, `Conteggi_Scambio_${cinemaName.replace(/[^a-zA-Z0-9-_]/g, "_")}.xlsx`);
+}
+
+function openCountsExchangeFile() {
+  const input = document.getElementById("importExchangeExcelFile");
+  if (input) {
+    input.value = "";
+    input.click();
+  }
+}
+
+function readExchangePayload(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: "array" });
+        const ws = wb.Sheets["DATI_SCAMBIO"];
+        if (!ws) throw new Error("Foglio DATI_SCAMBIO non trovato. Usa un file creato con Esporta conteggi Excel.");
+        const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true }).slice(1);
+        matrix.sort((a, b) => Number(a[0]) - Number(b[0]));
+        const payload = JSON.parse(matrix.map(r => String(r[1] || "")).join(""));
+        if (payload.format !== "TSC_STOCK_EXCHANGE") throw new Error("Formato file non riconosciuto.");
+        resolve(payload);
+      } catch (err) { reject(err); }
+    };
+    reader.onerror = () => reject(new Error("Impossibile leggere il file Excel."));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function exchangePreview(payload) {
+  let values = 0;
+  Object.values(payload.standardCounts || {}).forEach(products => {
+    Object.values(products || {}).forEach(c => {
+      ["box", "sleeve", "sfuso"].forEach(t => {
+        values += (Array.isArray(c[t]) ? c[t] : []).filter(v => n(v) !== 0).length;
+      });
+    });
+  });
+  return {
+    warehouses: Object.keys(payload.standardCounts || {}).length,
+    products: new Set(Object.values(payload.standardCounts || {}).flatMap(x => Object.keys(x || {}))).size,
+    values,
+    candy: Object.keys(payload.candyConfig || {}).length,
+    postmix: (payload.postMixConfig?.blocks || []).length,
+    distributors: (payload.distributorConfig?.distributors || []).length
+  };
+}
+
+function showExchangeModeDialog(payload, fileName) {
+  const old = document.getElementById("exchangeImportModal");
+  if (old) old.remove();
+  const p = exchangePreview(payload);
+  const modal = document.createElement("div");
+  modal.id = "exchangeImportModal";
+  modal.className = "exchange-modal";
+  modal.innerHTML = `
+    <div class="exchange-dialog">
+      <h2>Unisci conteggi Excel</h2>
+      <div class="exchange-file"><b>${esc(fileName)}</b><br>Cinema: <b>${esc(payload.cinemaName)}</b> · Esportato: ${new Date(payload.exportedAt).toLocaleString("it-IT")}</div>
+      <div class="exchange-summary">
+        <span>${p.warehouses} magazzini</span><span>${p.products} prodotti</span><span>${p.values} valori</span><span>${p.candy} sezioni Kg</span><span>${p.postmix} blocchi Post Mix</span><span>${p.distributors} distributori</span>
+      </div>
+      <p>Scegli come trattare quanto è già presente su questo PC:</p>
+      <button class="exchange-choice danger" data-mode="replace"><b>Sostituisci tutto</b><small>Azzera i conteggi attuali e usa solo il file.</small></button>
+      <button class="exchange-choice orange" data-mode="add"><b>Somma / aggiungi</b><small>Accoda i conteggi standard e unisce Kg, Post Mix e distributori.</small></button>
+      <button class="exchange-choice dark" data-mode="fill"><b>Completa solo i vuoti</b><small>Mantiene i dati presenti e compila soltanto valori mancanti o a zero.</small></button>
+      <button class="exchange-cancel" type="button">Annulla</button>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.querySelectorAll("[data-mode]").forEach(btn => btn.addEventListener("click", () => {
+    modal.remove();
+    applyCountsExchange(payload, btn.dataset.mode);
+  }));
+  modal.querySelector(".exchange-cancel").onclick = () => modal.remove();
+}
+
+async function importCountsExchangeExcel(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const payload = await readExchangePayload(file);
+    if (norm(payload.cinemaName) !== norm(cinemaName)) {
+      alert(`Il file appartiene a ${payload.cinemaName}, mentre il cinema attivo è ${cinemaName}. Importazione annullata.`);
+      return;
+    }
+    const imported = JSON.parse(localStorage.getItem("imported_exchange_ids") || "[]");
+    if (imported.includes(payload.exportId) && !confirm("Questo file risulta già importato su questo PC. Vuoi importarlo nuovamente?")) return;
+    showExchangeModeDialog(payload, file.name);
+  } catch (err) {
+    alert("Errore importazione conteggi Excel: " + err.message);
+  }
+}
+
+function ensureCountShape(c) {
+  const out = c && typeof c === "object" ? c : {};
+  ["box", "sleeve", "sfuso"].forEach(k => { if (!Array.isArray(out[k])) out[k] = [n(out[k])]; });
+  return out;
+}
+
+function mergeStandardCounts(imported, mode) {
+  if (mode === "replace") countsData = {};
+  Object.entries(imported || {}).forEach(([warehouseName, products]) => {
+    const idx = warehouses.findIndex(w => norm(w) === norm(warehouseName));
+    if (idx < 0) return;
+    if (!countsData[idx]) countsData[idx] = {};
+    Object.entries(products || {}).forEach(([code, incomingRaw]) => {
+      const incoming = ensureCountShape(cloneExchangeData(incomingRaw));
+      if (mode === "replace" || !countsData[idx][code]) {
+        countsData[idx][code] = incoming;
+        return;
+      }
+      const current = ensureCountShape(countsData[idx][code]);
+      ["box", "sleeve", "sfuso"].forEach(type => {
+        const vals = incoming[type].map(n);
+        if (mode === "add") {
+          vals.filter(v => v !== 0).forEach(v => current[type].push(v));
+        } else if (mode === "fill" && sumArr(current[type]) === 0) {
+          current[type] = vals.length ? vals : [0];
+        }
+      });
+      countsData[idx][code] = current;
+    });
+  });
+}
+
+function fillEmptyDeep(target, source) {
+  if (Array.isArray(source)) {
+    if (!Array.isArray(target) || !target.length) return cloneExchangeData(source);
+    return target.map((v, i) => (v === "" || v === null || v === undefined || n(v) === 0) && source[i] !== undefined ? cloneExchangeData(source[i]) : v);
+  }
+  if (source && typeof source === "object") {
+    const out = target && typeof target === "object" ? target : {};
+    Object.keys(source).forEach(k => { out[k] = fillEmptyDeep(out[k], source[k]); });
+    return out;
+  }
+  return (target === "" || target === null || target === undefined || target === 0) ? source : target;
+}
+
+function mergeSpecialConfigs(payload, mode) {
+  const incomingCandy = cloneExchangeData(payload.candyConfig || {});
+  const incomingPost = cloneExchangeData(payload.postMixConfig || {});
+  const incomingDist = cloneExchangeData(payload.distributorConfig || {});
+  if (mode === "replace") {
+    candyGridConfigs[cinemaName] = incomingCandy;
+    postMixGridConfigs[cinemaName] = incomingPost;
+    distributorGridConfigs[cinemaName] = incomingDist;
+    return;
+  }
+  if (mode === "fill") {
+    candyGridConfigs[cinemaName] = fillEmptyDeep(candyGridConfigs[cinemaName] || {}, incomingCandy);
+    postMixGridConfigs[cinemaName] = fillEmptyDeep(postMixGridConfigs[cinemaName] || {}, incomingPost);
+    distributorGridConfigs[cinemaName] = fillEmptyDeep(distributorGridConfigs[cinemaName] || {}, incomingDist);
+    return;
+  }
+  const candy = candyGridConfigs[cinemaName] || {};
+  Object.entries(incomingCandy).forEach(([key, cfg]) => {
+    if (!candy[key]) candy[key] = cfg;
+    else {
+      (cfg.blocks || []).forEach((b, i) => candy[key].blocks.push({ ...b, id: `${b.id || 'block'}_import_${Date.now()}_${i}`, name: `${b.name || 'Blocco'} · Importato` }));
+      candy[key].blocksCount = candy[key].blocks.length;
+      candy[key].buste = [...(candy[key].buste || []), ...(cfg.buste || []).filter(b => n(b.kg) || n(b.sleeve))];
+    }
+  });
+  candyGridConfigs[cinemaName] = candy;
+  const post = postMixGridConfigs[cinemaName] || { blocks: [] };
+  (incomingPost.blocks || []).forEach((b, i) => post.blocks.push({ ...b, id: `${b.id || 'pm'}_import_${Date.now()}_${i}`, name: `${b.name || 'Post Mix'} · Importato` }));
+  post.blocksCount = post.blocks.length;
+  postMixGridConfigs[cinemaName] = post;
+  const dist = distributorGridConfigs[cinemaName] || { distributors: [] };
+  (incomingDist.distributors || []).forEach(inD => {
+    let targetD = (dist.distributors || []).find(d => norm(d.name) === norm(inD.name));
+    if (!targetD) { dist.distributors.push(inD); return; }
+    (inD.rows || []).forEach(inR => {
+      let targetR = (targetD.rows || []).find(r => norm(r.product) === norm(inR.product));
+      if (!targetR) { targetD.rows.push(inR); return; }
+      targetR.stockIniziale = n(targetR.stockIniziale) + n(inR.stockIniziale);
+      targetR.contaFinale = n(targetR.contaFinale) + n(inR.contaFinale);
+      targetR.insertions = [...(targetR.insertions || targetR.ins || []), ...(inR.insertions || inR.ins || []).filter(v => n(v) !== 0)];
+    });
+  });
+  dist.distributorsCount = (dist.distributors || []).length;
+  distributorGridConfigs[cinemaName] = dist;
+}
+
+function persistImportedExchange(payload) {
+  localStorage.setItem("inventory_counts", JSON.stringify(countsData));
+  localStorage.setItem("candy_grid_configs", JSON.stringify(candyGridConfigs));
+  localStorage.setItem("postmix_grid_configs", JSON.stringify(postMixGridConfigs));
+  localStorage.setItem("distributor_grid_configs", JSON.stringify(distributorGridConfigs));
+  const imported = JSON.parse(localStorage.getItem("imported_exchange_ids") || "[]");
+  if (!imported.includes(payload.exportId)) imported.push(payload.exportId);
+  localStorage.setItem("imported_exchange_ids", JSON.stringify(imported.slice(-100)));
+}
+
+function applyCountsExchange(payload, mode) {
+  mergeStandardCounts(payload.standardCounts, mode);
+  mergeSpecialConfigs(payload, mode);
+  persistImportedExchange(payload);
+  markStockModified();
+  renderTabs();
+  render();
+  alert(mode === "replace" ? "Conteggi sostituiti con il file Excel." : mode === "add" ? "Conteggi aggiunti e uniti al lavoro presente." : "Completate soltanto le celle vuote o a zero.");
+}
+
 function importCountsBackup(input) {
 
   const file = input.files[0];
