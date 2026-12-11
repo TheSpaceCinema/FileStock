@@ -233,6 +233,19 @@ function applyCinemaFromHistorical(matrix) {
 /* --- PROMEMORIA STOCK NON SALVATO --- */
 function updateSaveStockButtonState() {
   const btn = $("btnArchiveDashboard");
+  let reminder = $("unsavedStockReminder");
+
+  if (!reminder) {
+    reminder = document.createElement("div");
+    reminder.id = "unsavedStockReminder";
+    reminder.textContent = "⚠️ Modifiche non registrate. Ricordati di premere SALVA STOCK prima di uscire.";
+    reminder.style.cssText = "display:none;position:sticky;top:0;z-index:9999;background:#fff3cd;color:#7a4b00;border:2px solid #f28c00;padding:10px 16px;text-align:center;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,.18);";
+    const header = document.querySelector("header");
+    if (header && header.parentNode) header.parentNode.insertBefore(reminder, header.nextSibling);
+    else document.body.prepend(reminder);
+  }
+
+  reminder.style.display = stockModified ? "block" : "none";
   if (!btn || btn.disabled) return;
 
   if (stockModified) {
@@ -258,8 +271,10 @@ function markStockSaved() {
 
 window.addEventListener("beforeunload", function(e) {
   if (!stockModified) return;
+  const message = "Ricordati di premere SALVA STOCK per registrare le modifiche prima di uscire.";
   e.preventDefault();
-  e.returnValue = "";
+  e.returnValue = message;
+  return message;
 });
 
 /* --- INVIO RIEPILOGO E SHRINKAGE ALL'ARCHIVIO CENTRALE --- */
@@ -595,6 +610,17 @@ document.addEventListener("DOMContentLoaded", () => {
   );
 
 }, 500);
+
+  // Rileva anche modifiche effettuate su controlli dinamici.
+  ["input", "change"].forEach(eventName => {
+    document.addEventListener(eventName, e => {
+      const target = e.target;
+      if (!target || !target.closest || !target.closest("#tabContent")) return;
+      if (target.id === "search" || target.type === "file") return;
+      markStockModified();
+    }, true);
+  });
+
   const bottomExportBtns = document.querySelectorAll("button[onclick*='export'], .btn-export");
   bottomExportBtns.forEach(btn => btn.remove());
   if ($("magFile")) {
